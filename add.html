@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Add project - Commission tracker</title>
 <link rel="stylesheet" href="style.css">
@@ -29,9 +30,9 @@
           <input id="fCountryOther" class="hidden" placeholder="Type country name" style="margin-top:6px">
           <label id="saveCountryRow" class="hidden" style="margin-top:6px"><input type="checkbox" id="fSaveCountry" checked style="width:auto"> Add to my country list with this tax %</label>
         </div>
-        <div><label for="fCost">Cost per month</label><input id="fCost" type="number" step="any" min="0"></div>
+        <div><label for="fCost">Yearly project cost</label><input id="fCost" type="number" step="any" min="0"></div>
         <div><label for="fCurrency">Currency</label><input id="fCurrency" list="currencyList" value="EUR"><datalist id="currencyList"><option>EUR</option><option>USD</option><option>GBP</option><option>SAR</option><option>AED</option><option>PKR</option></datalist></div>
-        <div><label for="fTax">Country tax %</label><input id="fTax" type="number" step="any" min="0" max="100" value="0"></div>
+        <div><label for="fTax">Country tax % at start</label><input id="fTax" type="number" step="any" min="0" max="100" value="0"></div>
         <div><label for="fPct">My commission % (of after-tax)</label><input id="fPct" type="number" step="any" min="0" max="100" value="2"></div>
         <div>
           <label for="fFx">Rate to PKR</label>
@@ -39,6 +40,11 @@
         </div>
         <div><label for="fStart">Start date</label><input id="fStart" type="date"></div>
         <div><label for="fEnd">End date (leave empty if unknown)</label><input id="fEnd" type="date"></div>
+      </div>
+      <div style="margin-top:12px">
+        <label>Tax rate changes (optional): the new rate applies from that month onward</label>
+        <div id="changes"></div>
+        <button type="button" id="btnAddChange">+ Add tax change</button>
       </div>
       <div class="preview" id="preview">Enter a cost to see the result.</div>
       <div class="row" style="margin-top:12px">
@@ -84,6 +90,7 @@ async function init() {
     $('fName').value = data.name; $('fCompany').value = data.company || ''; setCountry(data.country);
     $('fCost').value = data.cost; $('fCurrency').value = data.currency; $('fTax').value = data.tax_rate;
     $('fPct').value = data.commission_pct; $('fFx').value = data.fx_rate ?? ''; $('fStart').value = data.start_date || ''; $('fEnd').value = data.end_date || '';
+    (data.tax_changes || []).forEach(c => addChangeRow(c.from, c.rate));
     $('formTitle').textContent = 'Edit project';
     $('btnSave').textContent = 'Update project';
     $('btnCancel').classList.remove('hidden');
@@ -108,6 +115,27 @@ async function loadTaxes() {
     : '<p style="color:var(--muted)">Add a country and its tax rate. It fills in automatically when you pick that country.</p>';
 }
 
+function addChangeRow(from, rate) {
+  const row = document.createElement('div');
+  row.className = 'row change';
+  row.style.marginBottom = '6px';
+  row.innerHTML = '<div><label>From date</label><input type="date" class="cFrom"></div>' +
+    '<div><label>New tax %</label><input type="number" step="any" min="0" max="100" class="cRate"></div>' +
+    '<button type="button" class="link del cDel">Remove</button>';
+  row.querySelector('.cFrom').value = from || '';
+  row.querySelector('.cRate').value = rate == null ? '' : rate;
+  row.querySelectorAll('input').forEach(i => i.addEventListener('input', updatePreview));
+  row.querySelector('.cDel').onclick = () => { row.remove(); updatePreview(); };
+  $('changes').appendChild(row);
+}
+function readChanges() {
+  return [...document.querySelectorAll('#changes .change')]
+    .map(r => ({ from: r.querySelector('.cFrom').value, rate: parseFloat(r.querySelector('.cRate').value) }))
+    .filter(c => c.from && !isNaN(c.rate))
+    .sort((a, b) => a.from.localeCompare(b.from));
+}
+$('btnAddChange').onclick = () => addChangeRow('', '');
+
 function readForm() {
   return {
     name: $('fName').value.trim(),
@@ -119,20 +147,26 @@ function readForm() {
     commission_pct: parseFloat($('fPct').value) || 0,
     fx_rate: parseFloat($('fFx').value) || null,
     start_date: $('fStart').value || null,
-    end_date: $('fEnd').value || null
+    end_date: $('fEnd').value || null,
+    tax_changes: readChanges()
   };
 }
 
 function updatePreview() {
   const p = readForm();
-  if (!(p.cost >= 0)) { $('preview').textContent = 'Enter the monthly cost to see the result.'; return; }
+  if (!(p.cost >= 0)) { $('preview').textContent = 'Enter the yearly cost to see the result.'; return; }
   const c = calc(p), cur = esc(p.currency);
-  let t = `Each month: after tax <b>${fmt(c.after)} ${cur}</b> &nbsp; your commission <b>${fmt(c.comm)} ${cur}</b>` +
+  let t = `Monthly cost <b>${fmt(c.monthly)} ${cur}</b> &rarr; after ${fmt(c.rate, 1)}% tax <b>${fmt(c.after)} ${cur}</b> &rarr; your commission each month <b>${fmt(c.comm)} ${cur}</b>` +
     (c.hasFx ? ` &nbsp; (<b>${fmt(c.pkr, 0)} PKR</b>)` : '');
   if (c.total != null) {
     t += `<br>Over ${c.total} months: <b>${fmt(c.expected)} ${cur}</b>` + (c.hasFx ? ` &nbsp; (<b>${fmt(c.expectedPkr, 0)} PKR</b>)` : '');
   } else if (p.start_date) {
     t += '<br>No end date yet, so the total is unknown. Months are counted as they pass.';
+  }
+  if (p.start_date) {
+    t += `<br>Earned so far (${c.done} finished ${c.done === 1 ? 'month' : 'months'}): <b>${fmt(c.earned)} ${cur}</b>` +
+      (c.hasFx ? ` (<b>${fmt(c.earnedPkr, 0)} PKR</b>)` : '') +
+      (c.status === 'Running' ? '<br>Still running. The current month is added when it ends.' : '');
   }
   if (!c.hasFx) t += '<br>Add a PKR rate to see PKR.';
   $('preview').innerHTML = t;
@@ -177,7 +211,7 @@ $('fCurrency').addEventListener('change', fetchFx);
 
 function resetForm() {
   ['fName', 'fCompany', 'fCountry', 'fCountryOther', 'fCost', 'fFx', 'fStart', 'fEnd'].forEach(id => $(id).value = '');
-  $('fCurrency').value = 'EUR'; $('fTax').value = 0; $('fPct').value = 2; onCountryChange();
+  $('fCurrency').value = 'EUR'; $('fTax').value = 0; $('fPct').value = 2; $('changes').innerHTML = ''; onCountryChange();
   updatePreview(); fetchFx();
 }
 
@@ -185,7 +219,7 @@ $('btnSave').onclick = async () => {
   const p = readForm();
   const msg = $('formMsg'); msg.className = 'msg';
   if (!p.name) { msg.textContent = 'Enter a project name.'; return; }
-  if (!(p.cost >= 0)) { msg.textContent = 'Enter the cost per month.'; return; }
+  if (!(p.cost >= 0)) { msg.textContent = 'Enter the yearly cost.'; return; }
   msg.textContent = '';
   $('btnSave').disabled = true;
   if ($('fCountry').value === '__other' && p.country && $('fSaveCountry').checked) {
