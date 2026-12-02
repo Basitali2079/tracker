@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projects - Commission tracker</title>
 <link rel="stylesheet" href="style.css">
@@ -22,7 +23,7 @@
       <div class="totals">
         <div><div class="n" id="tCount">0</div><div class="l">Running projects</div></div>
         <div><div class="n" id="tMonthly">0</div><div class="l">Commission per month now (PKR)</div></div>
-        <div><div class="n" id="tEarned">0</div><div class="l">Earned so far (PKR)</div></div>
+        <div><div class="n" id="tEarned">0</div><div class="l">Earned so far, finished months (PKR)</div></div>
       </div>
     </div>
 
@@ -41,7 +42,7 @@
       <div class="scroll">
         <table>
           <thead><tr>
-            <th>Project</th><th>Country</th><th class="num">Cost per month</th><th class="num">Tax</th>
+            <th>Project</th><th>Country</th><th class="num">Cost per year</th><th class="num">Tax</th>
             <th class="num">Commission per month</th><th>Dates</th><th class="num">Months</th><th class="num">Earned so far (PKR)</th><th class="num">Total at end date (PKR)</th><th></th>
           </tr></thead>
           <tbody id="rows"></tbody>
@@ -78,8 +79,8 @@ function render() {
     return `<tr>
       <td>${esc(p.name)}<div class="sub">${esc(p.company)}</div></td>
       <td>${esc(p.country)}</td>
-      <td class="num">${fmt(p.cost)} ${esc(p.currency)}<div class="sub">per month</div></td>
-      <td class="num">${fmt(p.tax_rate, 1)}%</td>
+      <td class="num">${fmt(p.cost)} ${esc(p.currency)}<div class="sub">${fmt(c.monthly)} per month</div></td>
+      <td class="num">${fmt(c.rate, 1)}%${(p.tax_changes || []).length ? '<div class="sub">changed</div>' : ''}</td>
       <td class="num">${fmt(c.comm)} ${esc(p.currency)}<div class="sub">${c.hasFx ? fmt(c.pkr, 0) + ' PKR' : '-'} per month</div></td>
       <td>${esc(p.start_date || '')}<div class="sub">to ${p.end_date ? esc(p.end_date) : 'ongoing'}</div></td>
       <td class="num">${c.done}${c.total != null ? ' of ' + c.total : ''}<div class="sub">${c.status}</div></td>
