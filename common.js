@@ -1,4 +1,23 @@
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Safety check: stops with a clear message if config.js is not filled in, or holds a secret key.
+(function () {
+  let msg = null;
+  const key = String(SUPABASE_ANON_KEY || '');
+  let role = '';
+  try { role = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch (e) {}
+  let base = '';
+  try { base = new URL(SUPABASE_URL).origin; } catch (e) {}
+  if (!base.startsWith('https://') || !key || /^PASTE/.test(key)) {
+    msg = 'Open config.js and paste your Supabase Project URL and your publishable key (sb_publishable_...).';
+  } else if (/^sb_secret_/.test(key) || role === 'service_role') {
+    msg = 'config.js contains a SECRET key. Never put a secret key in a web page. Delete it in Supabase and use the publishable key (sb_publishable_...) instead.';
+  }
+  if (msg) {
+    document.querySelector('main').innerHTML = '<div class="card auth"><h2>Setup needed</h2><p>' + msg + '</p></div>';
+    throw new Error(msg);
+  }
+})();
+
+const db = supabase.createClient(new URL(SUPABASE_URL).origin, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
