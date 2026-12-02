@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add project - Commission tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="appView" class="hidden">
+    <header>
+      <h1>Commission tracker</h1>
+      <nav>
+        <a href="index.html">Projects</a>
+        <a href="add.html" class="on">Add project</a>
+        <button data-logout>Log out</button>
+      </nav>
+    </header>
+
+    <div class="card">
+      <h2 id="formTitle">Add project</h2>
+      <div class="grid">
+        <div><label for="fName">Project name</label><input id="fName"></div>
+        <div><label for="fCompany">Company</label><input id="fCompany"></div>
+        <div>
+          <label for="fCountry">Country</label>
+          <select id="fCountry"></select>
+          <input id="fCountryOther" class="hidden" placeholder="Type country name" style="margin-top:6px">
+          <label id="saveCountryRow" class="hidden" style="margin-top:6px"><input type="checkbox" id="fSaveCountry" checked style="width:auto"> Add to my country list with this tax %</label>
+        </div>
+        <div><label for="fCost">Cost per month</label><input id="fCost" type="number" step="any" min="0"></div>
+        <div><label for="fCurrency">Currency</label><input id="fCurrency" list="currencyList" value="EUR"><datalist id="currencyList"><option>EUR</option><option>USD</option><option>GBP</option><option>SAR</option><option>AED</option><option>PKR</option></datalist></div>
+        <div><label for="fTax">Country tax %</label><input id="fTax" type="number" step="any" min="0" max="100" value="0"></div>
+        <div><label for="fPct">My commission % (of after-tax)</label><input id="fPct" type="number" step="any" min="0" max="100" value="2"></div>
+        <div>
+          <label for="fFx">Rate to PKR</label>
+          <div class="row" style="flex-wrap:nowrap"><input id="fFx" type="number" step="any" min="0"><button id="btnFx" type="button" title="Fetch live rate">Live</button></div>
+        </div>
+        <div><label for="fStart">Start date</label><input id="fStart" type="date"></div>
+        <div><label for="fEnd">End date (leave empty if unknown)</label><input id="fEnd" type="date"></div>
+      </div>
+      <div class="preview" id="preview">Enter a cost to see the result.</div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="btnSave">Save project</button>
+        <a class="link hidden" id="btnCancel" href="index.html">Cancel</a>
+      </div>
+      <div class="msg" id="formMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tax rates by country</h2>
+      <div id="taxChips"></div>
+      <div class="row">
+        <div><label for="tCountry">Country</label><input id="tCountry"></div>
+        <div><label for="tRate">Tax %</label><input id="tRate" type="number" step="any" min="0" max="100"></div>
+        <button id="btnTax">Save rate</button>
+      </div>
+      <div class="msg" id="taxMsg"></div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+let taxes = [];
+const editingId = new URLSearchParams(location.search).get('id');
+
+async function init() {
+  await loadTaxes();
+  if (!taxes.length) {
+    // first use: start with Germany and Poland (placeholder rates, edit them below)
+    await db.from('tax_rates').upsert([
+      { user_id: currentUser.id, country: 'Germany', rate: 30 },
+      { user_id: currentUser.id, country: 'Poland', rate: 19 }
+    ], { onConflict: 'user_id,country' });
+    await loadTaxes();
+  }
+  if (editingId) {
+    const { data, error } = await db.from('projects').select('*').eq('id', editingId).single();
+    if (error) { $('formMsg').textContent = error.message; return; }
+    $('fName').value = data.name; $('fCompany').value = data.company || ''; setCountry(data.country);
+    $('fCost').value = data.cost; $('fCurrency').value = data.currency; $('fTax').value = data.tax_rate;
+    $('fPct').value = data.commission_pct; $('fFx').value = data.fx_rate ?? ''; $('fStart').value = data.start_date || ''; $('fEnd').value = data.end_date || '';
+    $('formTitle').textContent = 'Edit project';
+    $('btnSave').textContent = 'Update project';
+    $('btnCancel').classList.remove('hidden');
+    updatePreview();
+  } else {
+    fetchFx();
+  }
+}
+
+async function loadTaxes() {
+  const { data, error } = await db.from('tax_rates').select('*').order('country');
+  if (error) { $('taxMsg').textContent = error.message; return; }
+  taxes = data;
+  const curCountry = $('fCountry').value;
+  $('fCountry').innerHTML = '<option value="">Select country</option>' +
+    taxes.map(t => `<option value="${esc(t.country)}">${esc(t.country)} (${fmt(t.rate, 1)}%)</option>`).join('') +
+    '<option value="__other">Other (add my own)...</option>';
+  $('fCountry').value = curCountry;
+  if ($('fCountry').value !== curCountry) $('fCountry').value = '';
+  $('taxChips').innerHTML = taxes.length
+    ? taxes.map(t => `<span class="chip"><button class="link" data-pick="${esc(t.country)}" title="Click to edit this rate">${esc(t.country)}: ${fmt(t.rate, 1)}%</button> <button data-deltax="${esc(t.country)}" aria-label="Remove ${esc(t.country)}">x</button></span>`).join('')
+    : '<p style="color:var(--muted)">Add a country and its tax rate. It fills in automatically when you pick that country.</p>';
+}
+
+function readForm() {
+  return {
+    name: $('fName').value.trim(),
+    company: $('fCompany').value.trim(),
+    country: countryValue(),
+    cost: parseFloat($('fCost').value),
+    currency: $('fCurrency').value.trim().toUpperCase() || 'EUR',
+    tax_rate: parseFloat($('fTax').value) || 0,
+    commission_pct: parseFloat($('fPct').value) || 0,
+    fx_rate: parseFloat($('fFx').value) || null,
+    start_date: $('fStart').value || null,
+    end_date: $('fEnd').value || null
+  };
+}
+
+function updatePreview() {
+  const p = readForm();
+  if (!(p.cost >= 0)) { $('preview').textContent = 'Enter the monthly cost to see the result.'; return; }
+  const c = calc(p), cur = esc(p.currency);
+  let t = `Each month: after tax <b>${fmt(c.after)} ${cur}</b> &nbsp; your commission <b>${fmt(c.comm)} ${cur}</b>` +
+    (c.hasFx ? ` &nbsp; (<b>${fmt(c.pkr, 0)} PKR</b>)` : '');
+  if (c.total != null) {
+    t += `<br>Over ${c.total} months: <b>${fmt(c.expected)} ${cur}</b>` + (c.hasFx ? ` &nbsp; (<b>${fmt(c.expectedPkr, 0)} PKR</b>)` : '');
+  } else if (p.start_date) {
+    t += '<br>No end date yet, so the total is unknown. Months are counted as they pass.';
+  }
+  if (!c.hasFx) t += '<br>Add a PKR rate to see PKR.';
+  $('preview').innerHTML = t;
+}
+['fCost', 'fCurrency', 'fTax', 'fPct', 'fFx', 'fStart', 'fEnd'].forEach(id => $(id).addEventListener('input', updatePreview));
+
+function countryValue() {
+  return $('fCountry').value === '__other' ? $('fCountryOther').value.trim() : $('fCountry').value;
+}
+function toggleOther() {
+  const other = $('fCountry').value === '__other';
+  $('fCountryOther').classList.toggle('hidden', !other);
+  $('saveCountryRow').classList.toggle('hidden', !other);
+}
+function setCountry(c) {
+  const hit = taxes.find(t => t.country.toLowerCase() === (c || '').toLowerCase());
+  if (!c) { $('fCountry').value = ''; $('fCountryOther').value = ''; }
+  else if (hit) { $('fCountry').value = hit.country; $('fCountryOther').value = ''; }
+  else { $('fCountry').value = '__other'; $('fCountryOther').value = c; }
+  toggleOther();
+}
+function onCountryChange() {
+  toggleOther();
+  const t = taxes.find(x => x.country === $('fCountry').value);
+  if (t) $('fTax').value = t.rate;
+  updatePreview();
+}
+$('fCountry').addEventListener('change', onCountryChange);
+
+async function fetchFx() {
+  const cur = ($('fCurrency').value.trim() || 'EUR').toUpperCase();
+  if (cur === 'PKR') { $('fFx').value = 1; updatePreview(); return; }
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(cur));
+    const j = await r.json();
+    if (j.rates && j.rates.PKR) { $('fFx').value = j.rates.PKR.toFixed(2); updatePreview(); }
+    else $('formMsg').textContent = 'Could not fetch the rate. Type it in manually.';
+  } catch { $('formMsg').textContent = 'Could not fetch the rate. Type it in manually.'; }
+}
+$('btnFx').onclick = fetchFx;
+$('fCurrency').addEventListener('change', fetchFx);
+
+function resetForm() {
+  ['fName', 'fCompany', 'fCountry', 'fCountryOther', 'fCost', 'fFx', 'fStart', 'fEnd'].forEach(id => $(id).value = '');
+  $('fCurrency').value = 'EUR'; $('fTax').value = 0; $('fPct').value = 2; onCountryChange();
+  updatePreview(); fetchFx();
+}
+
+$('btnSave').onclick = async () => {
+  const p = readForm();
+  const msg = $('formMsg'); msg.className = 'msg';
+  if (!p.name) { msg.textContent = 'Enter a project name.'; return; }
+  if (!(p.cost >= 0)) { msg.textContent = 'Enter the cost per month.'; return; }
+  msg.textContent = '';
+  $('btnSave').disabled = true;
+  if ($('fCountry').value === '__other' && p.country && $('fSaveCountry').checked) {
+    await db.from('tax_rates').upsert({ user_id: currentUser.id, country: p.country, rate: p.tax_rate }, { onConflict: 'user_id,country' });
+    await loadTaxes();
+  }
+  const { error } = editingId
+    ? await db.from('projects').update(p).eq('id', editingId)
+    : await db.from('projects').insert(p);
+  $('btnSave').disabled = false;
+  if (error) { msg.textContent = error.message; return; }
+  if (editingId) { location.href = 'index.html'; return; }
+  msg.className = 'msg ok';
+  msg.innerHTML = 'Saved. <a href="index.html">View projects</a> or add another.';
+  resetForm();
+};
+
+$('taxChips').addEventListener('click', e => {
+  const c = e.target.dataset.pick; if (!c) return;
+  const t = taxes.find(x => x.country === c); if (!t) return;
+  $('tCountry').value = t.country; $('tRate').value = t.rate; $('tRate').focus();
+});
+$('btnTax').onclick = async () => {
+  const country = $('tCountry').value.trim(), rate = parseFloat($('tRate').value);
+  if (!country || isNaN(rate)) { $('taxMsg').textContent = 'Enter a country and a rate.'; return; }
+  const { error } = await db.from('tax_rates').upsert({ user_id: currentUser.id, country, rate }, { onConflict: 'user_id,country' });
+  if (error) { $('taxMsg').textContent = error.message; return; }
+  $('taxMsg').textContent = ''; $('tCountry').value = ''; $('tRate').value = '';
+  loadTaxes();
+};
+$('taxChips').addEventListener('click', async e => {
+  const c = e.target.dataset.deltax; if (!c) return;
+  const { error } = await db.from('tax_rates').delete().eq('country', c);
+  if (error) $('taxMsg').textContent = error.message; else loadTaxes();
+});
+
+boot(init);
+</script>
+</body>
+</html>
