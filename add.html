@@ -41,6 +41,7 @@
         </div>
         <div><label for="fStart">Start date</label><input id="fStart" type="date"></div>
         <div><label for="fEnd">End date (leave empty if unknown)</label><input id="fEnd" type="date"></div>
+        <div><label for="fMode">How to count</label><select id="fMode"><option value="daily">Daily (by days worked)</option><option value="monthly">Monthly (whole months)</option></select></div>
       </div>
       <div style="margin-top:12px">
         <label>Tax rate changes (optional): the new rate applies from that month onward</label>
@@ -90,7 +91,7 @@ async function init() {
     if (error) { $('formMsg').textContent = error.message; return; }
     $('fName').value = data.name; $('fCompany').value = data.company || ''; setCountry(data.country);
     $('fCost').value = data.cost; $('fCurrency').value = data.currency; $('fTax').value = data.tax_rate;
-    $('fPct').value = data.commission_pct; $('fFx').value = data.fx_rate ?? ''; $('fStart').value = data.start_date || ''; $('fEnd').value = data.end_date || '';
+    $('fPct').value = data.commission_pct; $('fFx').value = data.fx_rate ?? ''; $('fStart').value = data.start_date || ''; $('fEnd').value = data.end_date || ''; $('fMode').value = data.calc_mode || 'daily';
     (data.tax_changes || []).forEach(c => addChangeRow(c.from, c.rate));
     $('formTitle').textContent = 'Edit project';
     $('btnSave').textContent = 'Update project';
@@ -149,7 +150,8 @@ function readForm() {
     fx_rate: parseFloat($('fFx').value) || null,
     start_date: $('fStart').value || null,
     end_date: $('fEnd').value || null,
-    tax_changes: readChanges()
+    tax_changes: readChanges(),
+    calc_mode: $('fMode').value
   };
 }
 
@@ -160,19 +162,20 @@ function updatePreview() {
   let t = `Monthly cost <b>${fmt(c.monthly)} ${cur}</b> &rarr; after ${fmt(c.rate, 1)}% tax <b>${fmt(c.after)} ${cur}</b> &rarr; your commission each month <b>${fmt(c.comm)} ${cur}</b>` +
     (c.hasFx ? ` &nbsp; (<b>${fmt(c.pkr, 0)} PKR</b>)` : '');
   if (c.total != null) {
-    t += `<br>Over ${c.total} months: <b>${fmt(c.expected)} ${cur}</b>` + (c.hasFx ? ` &nbsp; (<b>${fmt(c.expectedPkr, 0)} PKR</b>)` : '');
+    t += `<br>Over ${c.total} ${c.unit}: <b>${fmt(c.expected)} ${cur}</b>` + (c.hasFx ? ` &nbsp; (<b>${fmt(c.expectedPkr, 0)} PKR</b>)` : '');
   } else if (p.start_date) {
-    t += '<br>No end date yet, so the total is unknown. Months are counted as they pass.';
+    t += '<br>No end date yet, so the total is unknown. It keeps growing.';
   }
   if (p.start_date) {
-    t += `<br>Earned so far (${c.done} finished ${c.done === 1 ? 'month' : 'months'}): <b>${fmt(c.earned)} ${cur}</b>` +
+    t += `<br>Earned so far (${c.done} ${c.unit}): <b>${fmt(c.earned)} ${cur}</b>` +
       (c.hasFx ? ` (<b>${fmt(c.earnedPkr, 0)} PKR</b>)` : '') +
-      (c.status === 'Running' ? '<br>Still running. The current month is added when it ends.' : '');
+      (c.status === 'Running' ? (p.calc_mode === 'monthly' ? '<br>Still running. The current month counts in full.' : '<br>Still running. Each day adds a share of the month.') : c.status === 'Upcoming' ? '<br>Not started yet.' : '');
   }
   if (!c.hasFx) t += '<br>Add a PKR rate to see PKR.';
   $('preview').innerHTML = t;
 }
 ['fCost', 'fCurrency', 'fTax', 'fPct', 'fFx', 'fStart', 'fEnd'].forEach(id => $(id).addEventListener('input', updatePreview));
+$('fMode').addEventListener('change', updatePreview);
 
 function countryValue() {
   return $('fCountry').value === '__other' ? $('fCountryOther').value.trim() : $('fCountry').value;
@@ -212,7 +215,7 @@ $('fCurrency').addEventListener('change', fetchFx);
 
 function resetForm() {
   ['fName', 'fCompany', 'fCountry', 'fCountryOther', 'fCost', 'fFx', 'fStart', 'fEnd'].forEach(id => $(id).value = '');
-  $('fCurrency').value = 'EUR'; $('fTax').value = 0; $('fPct').value = 2; $('changes').innerHTML = ''; onCountryChange();
+  $('fCurrency').value = 'EUR'; $('fTax').value = 0; $('fPct').value = 2; $('fMode').value = 'daily'; $('changes').innerHTML = ''; onCountryChange();
   updatePreview(); fetchFx();
 }
 
