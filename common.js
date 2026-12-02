@@ -66,12 +66,17 @@ function boot(onReady) {
   const say = (m, ok) => { $('authMsg').textContent = m || ''; $('authMsg').className = 'msg' + (ok ? ' ok' : ''); };
   $('btnLogin').onclick = async () => {
     say('');
-    const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+    const email = $('email').value.trim(), password = $('password').value;
+    if (!email || !password) return say('Type your email and password first, then click Log in.');
+    const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) say(error.message);
   };
   $('btnSignup').onclick = async () => {
     say('');
-    const { data, error } = await db.auth.signUp({ email: $('email').value.trim(), password: $('password').value });
+    const email = $('email').value.trim(), password = $('password').value;
+    if (!email || !password) return say('Type your email and a password (6+ characters) first, then click Create account.');
+    if (password.length < 6) return say('Password must be at least 6 characters.');
+    const { data, error } = await db.auth.signUp({ email, password });
     if (error) return say(error.message);
     if (!data.session) say('Account created. Check your email to confirm, then log in.', true);
   };
