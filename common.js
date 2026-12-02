@@ -88,10 +88,10 @@ function boot(onReady) {
   sec.className = 'card auth hidden';
   sec.innerHTML = `
     <h1>Commission tracker</h1>
-    <p style="color:var(--muted)">Log in to see your projects on any device.</p>
+    <p style="color:var(--muted)">Private tracker. Log in to see your projects on any device.</p>
     <div style="margin-bottom:10px"><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div>
     <div style="margin-bottom:12px"><label for="password">Password (6+ characters)</label><input id="password" type="password" autocomplete="current-password"></div>
-    <div class="row"><button class="primary" id="btnLogin">Log in</button><button id="btnSignup">Create account</button></div>
+    <div class="row"><button class="primary" id="btnLogin">Log in</button></div>
     <div class="msg" id="authMsg"></div>`;
   document.querySelector('main').prepend(sec);
 
@@ -103,20 +103,12 @@ function boot(onReady) {
     const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) say(error.message);
   };
-  $('btnSignup').onclick = async () => {
-    say('');
-    const email = $('email').value.trim(), password = $('password').value;
-    if (!email || !password) return say('Type your email and a password (6+ characters) first, then click Create account.');
-    if (password.length < 6) return say('Password must be at least 6 characters.');
-    const { data, error } = await db.auth.signUp({ email, password });
-    if (error) return say(error.message);
-    if (!data.session) say('Account created. Check your email to confirm, then log in.', true);
-  };
   document.querySelectorAll('[data-logout]').forEach(b => b.onclick = () => db.auth.signOut());
 
   let lastUid = null;
   function handle(session) {
     const user = session ? session.user : null;
+    document.querySelectorAll('[data-user]').forEach(el => el.textContent = user ? 'Signed in as ' + user.email : '');
     $('authView').classList.toggle('hidden', !!user);
     $('appView').classList.toggle('hidden', !user);
     if (user && user.id !== lastUid) { lastUid = user.id; window.currentUser = user; onReady(user); }
