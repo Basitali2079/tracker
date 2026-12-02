@@ -45,16 +45,39 @@ function monthlyComm(p, m) {
   return { rate, monthly, after, comm: after * (Number(p.commission_pct) || 0) / 100 };
 }
 
-// Sum of monthly commission from month a to month b (inclusive)
+// Daily model: each month's commission is spread over that month's days.
+const DAY = 86400000;
+function dayDiff(a, b) { return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY); }
+function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+
+// Commission earned from day `from` to day `to` (both inclusive)
+function accrue(p, from, to) {
+  if (to < from) return 0;
+  let s = 0;
+  for (let m = monthStart(from); m <= to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+    const first = m, last = new Date(m.getFullYear(), m.getMonth() + 1, 0);
+    const a = from > first ? from : first, b = to < last ? to : last;
+    const days = dayDiff(a, b) + 1, dim = last.getDate();
+    if (days > 0) s += monthlyComm(p, m).comm * days / dim;
+  }
+  return s;
+}
+
+// Monthly model: whole calendar months, from the start month up to and including the current month
 function sumMonths(p, a, b) {
   let s = 0;
   for (let d = monthStart(a); d <= monthStart(b); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) s += monthlyComm(p, d).comm;
   return s;
 }
 
-function calc(p) {
+function calc(p, now) {
+  if (p.calc_mode === 'monthly') return calcMonthly(p, now);
+  return calcDaily(p, now);
+}
+
+function calcMonthly(p, now) {
   const fx = Number(p.fx_rate) || 0;
-  const today = new Date();
+  const today = dayStart(now || new Date());
   const start = p.start_date ? new Date(p.start_date + 'T00:00') : null;
   const end = p.end_date ? new Date(p.end_date + 'T00:00') : null;
   let done = 0, total = null, status = 'No dates', earned = 0, expected = null;
@@ -63,17 +86,38 @@ function calc(p) {
     if (start > today) { status = 'Upcoming'; ref = monthStart(start); }
     else if (end && end < today) { status = 'Ended'; done = Math.max(0, monthsBetween(start, end)); earned = done ? sumMonths(p, start, end) : 0; ref = monthStart(end); }
     else {
-      // still running: only months that have already finished count as earned
+      // running: every month from the start month up to and including this month counts in full
       status = 'Running';
-      const lastDone = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      done = monthStart(start) <= lastDone ? monthsBetween(start, lastDone) : 0;
-      earned = done ? sumMonths(p, start, lastDone) : 0;
+      done = monthsBetween(start, today);
+      earned = sumMonths(p, start, today);
     }
     if (end) { total = Math.max(0, monthsBetween(start, end)); expected = total > 0 ? sumMonths(p, start, end) : 0; }
   }
   const cur = monthlyComm(p, ref);
   return {
-    monthly: cur.monthly, after: cur.after, comm: cur.comm, rate: cur.rate,
+    monthly: cur.monthly, after: cur.after, comm: cur.comm, rate: cur.rate, unit: 'months',
+    fx, hasFx: fx > 0, pkr: cur.comm * fx, done, total, status,
+    earned, earnedPkr: earned * fx,
+    expected, expectedPkr: expected == null ? null : expected * fx
+  };
+}
+
+function calcDaily(p, now) {
+  const fx = Number(p.fx_rate) || 0;
+  const today = dayStart(now || new Date());
+  const start = p.start_date ? new Date(p.start_date + 'T00:00') : null;
+  const end = p.end_date ? new Date(p.end_date + 'T00:00') : null;
+  let done = 0, total = null, status = 'No dates', earned = 0, expected = null;
+  let ref = monthStart(today);
+  if (start) {
+    if (start > today) { status = 'Upcoming'; ref = monthStart(start); }
+    else if (end && end < today) { status = 'Ended'; done = dayDiff(start, end) + 1; earned = accrue(p, start, end); ref = monthStart(end); }
+    else { status = 'Running'; done = dayDiff(start, today) + 1; earned = accrue(p, start, today); }
+    if (end) { total = Math.max(0, dayDiff(start, end) + 1); expected = accrue(p, start, end); }
+  }
+  const cur = monthlyComm(p, ref);
+  return {
+    monthly: cur.monthly, after: cur.after, comm: cur.comm, rate: cur.rate, unit: 'days',
     fx, hasFx: fx > 0, pkr: cur.comm * fx, done, total, status,
     earned, earnedPkr: earned * fx,
     expected, expectedPkr: expected == null ? null : expected * fx
