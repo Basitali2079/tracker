@@ -70,9 +70,10 @@ function sumMonths(p, a, b) {
   return s;
 }
 
+// Both at once: top-level fields are by-day figures (start date to today); .m holds the whole-month figures
 function calc(p, now) {
-  if (p.calc_mode === 'monthly') return calcMonthly(p, now);
-  return calcDaily(p, now);
+  const d = calcDaily(p, now), m = calcMonthly(p, now);
+  return { ...d, m };
 }
 
 function calcMonthly(p, now) {

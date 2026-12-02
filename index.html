@@ -24,7 +24,7 @@
       <div class="totals">
         <div><div class="n" id="tCount">0</div><div class="l">Running projects</div></div>
         <div><div class="n" id="tMonthly">0</div><div class="l">Commission per month now (PKR)</div></div>
-        <div><div class="n" id="tEarned">0</div><div class="l">Earned so far, finished months (PKR)</div></div>
+        <div><div class="n" id="tEarned">0</div><div class="l">Earned so far, start date to today (PKR)</div></div>
       </div>
     </div>
 
@@ -44,7 +44,7 @@
         <table>
           <thead><tr>
             <th>Project</th><th>Country</th><th class="num">Cost per year</th><th class="num">Tax</th>
-            <th class="num">Commission per month</th><th>Dates</th><th class="num">Months</th><th class="num">Earned so far (PKR)</th><th class="num">Total at end date (PKR)</th><th></th>
+            <th class="num">Expected per month (fixed)</th><th>Dates</th><th class="num">Period</th><th class="num">Earned so far, to today (PKR)</th><th class="num">Total at end date (PKR)</th><th></th>
           </tr></thead>
           <tbody id="rows"></tbody>
         </table>
@@ -82,10 +82,10 @@ function render() {
       <td data-label="Country">${esc(p.country)}</td>
       <td class="num" data-label="Cost per year">${fmt(p.cost)} ${esc(p.currency)}<div class="sub">${fmt(c.monthly)} per month</div></td>
       <td class="num" data-label="Tax">${fmt(c.rate, 1)}%${(p.tax_changes || []).length ? '<div class="sub">changed</div>' : ''}</td>
-      <td class="num" data-label="Commission per month">${fmt(c.comm)} ${esc(p.currency)}<div class="sub">${c.hasFx ? fmt(c.pkr, 0) + ' PKR' : '-'} per month</div></td>
+      <td class="num" data-label="Expected per month (fixed)">${fmt(c.comm)} ${esc(p.currency)}<div class="sub">${c.hasFx ? fmt(c.pkr, 0) + ' PKR' : '-'} per month</div></td>
       <td data-label="Dates">${esc(p.start_date || '')}<div class="sub">to ${p.end_date ? esc(p.end_date) : 'ongoing'}</div></td>
-      <td class="num" data-label="Months">${c.done}${c.total != null ? ' of ' + c.total : ''}<div class="sub">${c.status}</div></td>
-      <td class="num" data-label="Earned so far (PKR)">${c.hasFx ? fmt(c.earnedPkr, 0) : '-'}</td>
+      <td class="num" data-label="Period">${c.done}${c.total != null ? ' of ' + c.total : ''} days<div class="sub">${c.status}</div></td>
+      <td class="num" data-label="Earned so far, to today (PKR)">${c.hasFx ? fmt(c.earnedPkr, 0) : '-'}<div class="sub">${fmt(c.earned)} ${esc(p.currency)}</div></td>
       <td class="num" data-label="Total at end date (PKR)">${c.total != null && c.hasFx ? fmt(c.expectedPkr, 0) : '-'}</td>
       <td class="actions"><a class="link" href="add.html?id=${encodeURIComponent(p.id)}">Edit</a><button class="link del" data-del="${esc(p.id)}">Delete</button></td>
     </tr>`;

@@ -13,6 +13,8 @@ create table if not exists projects (
   fx_rate numeric,
   start_date date,
   end_date date,
+  tax_changes jsonb not null default '[]'::jsonb,
+  calc_mode text not null default 'daily',
   created_at timestamptz not null default now()
 );
 
@@ -34,3 +36,5 @@ create policy "own tax rates" on tax_rates
 
 -- Only needed if you already ran an older version of this file:
 alter table projects add column if not exists end_date date;
+alter table projects add column if not exists tax_changes jsonb not null default '[]'::jsonb;
+alter table projects add column if not exists calc_mode text not null default 'daily';
