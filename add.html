@@ -78,10 +78,10 @@ const editingId = new URLSearchParams(location.search).get('id');
 async function init() {
   await loadTaxes();
   if (!taxes.length) {
-    // first use: start with Germany and Poland (placeholder rates, edit them below)
+    // first use: start with Germany and Portugal (edit the rates below)
     await db.from('tax_rates').upsert([
       { user_id: currentUser.id, country: 'Germany', rate: 30 },
-      { user_id: currentUser.id, country: 'Poland', rate: 19 }
+      { user_id: currentUser.id, country: 'Portugal', rate: 30 }
     ], { onConflict: 'user_id,country' });
     await loadTaxes();
   }
