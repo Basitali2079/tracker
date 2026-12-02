@@ -78,16 +78,16 @@ function render() {
     if (c.status === 'Running') { active++; if (c.hasFx) monthly += c.pkr; }
     if (c.hasFx) earned += c.earnedPkr;
     return `<tr>
-      <td>${esc(p.name)}<div class="sub">${esc(p.company)}</div></td>
-      <td>${esc(p.country)}</td>
-      <td class="num">${fmt(p.cost)} ${esc(p.currency)}<div class="sub">${fmt(c.monthly)} per month</div></td>
-      <td class="num">${fmt(c.rate, 1)}%${(p.tax_changes || []).length ? '<div class="sub">changed</div>' : ''}</td>
-      <td class="num">${fmt(c.comm)} ${esc(p.currency)}<div class="sub">${c.hasFx ? fmt(c.pkr, 0) + ' PKR' : '-'} per month</div></td>
-      <td>${esc(p.start_date || '')}<div class="sub">to ${p.end_date ? esc(p.end_date) : 'ongoing'}</div></td>
-      <td class="num">${c.done}${c.total != null ? ' of ' + c.total : ''}<div class="sub">${c.status}</div></td>
-      <td class="num">${c.hasFx ? fmt(c.earnedPkr, 0) : '-'}</td>
-      <td class="num">${c.total != null && c.hasFx ? fmt(c.expectedPkr, 0) : '-'}</td>
-      <td><a class="link" href="add.html?id=${encodeURIComponent(p.id)}">Edit</a><button class="link del" data-del="${esc(p.id)}">Delete</button></td>
+      <td class="title">${esc(p.name)}<div class="sub">${esc(p.company)}</div></td>
+      <td data-label="Country">${esc(p.country)}</td>
+      <td class="num" data-label="Cost per year">${fmt(p.cost)} ${esc(p.currency)}<div class="sub">${fmt(c.monthly)} per month</div></td>
+      <td class="num" data-label="Tax">${fmt(c.rate, 1)}%${(p.tax_changes || []).length ? '<div class="sub">changed</div>' : ''}</td>
+      <td class="num" data-label="Commission per month">${fmt(c.comm)} ${esc(p.currency)}<div class="sub">${c.hasFx ? fmt(c.pkr, 0) + ' PKR' : '-'} per month</div></td>
+      <td data-label="Dates">${esc(p.start_date || '')}<div class="sub">to ${p.end_date ? esc(p.end_date) : 'ongoing'}</div></td>
+      <td class="num" data-label="Months">${c.done}${c.total != null ? ' of ' + c.total : ''}<div class="sub">${c.status}</div></td>
+      <td class="num" data-label="Earned so far (PKR)">${c.hasFx ? fmt(c.earnedPkr, 0) : '-'}</td>
+      <td class="num" data-label="Total at end date (PKR)">${c.total != null && c.hasFx ? fmt(c.expectedPkr, 0) : '-'}</td>
+      <td class="actions"><a class="link" href="add.html?id=${encodeURIComponent(p.id)}">Edit</a><button class="link del" data-del="${esc(p.id)}">Delete</button></td>
     </tr>`;
   }).join('');
   $('empty').classList.toggle('hidden', projects.length > 0);
