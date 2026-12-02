@@ -24,27 +24,59 @@ const fmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFractionD
 
 // months counted = calendar months from the start month up to the end month (or this month if still running)
 function monthsBetween(a, b) { return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) + 1; }
+function monthStart(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 
-// Monthly model: after-tax per month, commission per month, months so far, totals
+// Tax rate for one month: the starting rate, then each change applies from its month onward
+function taxFor(p, m) {
+  let rate = Number(p.tax_rate) || 0;
+  const ch = (Array.isArray(p.tax_changes) ? p.tax_changes : [])
+    .filter(c => c && c.from && c.rate !== '' && c.rate != null && !isNaN(Number(c.rate)))
+    .map(c => ({ d: monthStart(new Date(c.from + 'T00:00')), r: Number(c.rate) }))
+    .sort((a, b) => a.d - b.d);
+  for (const c of ch) if (c.d <= m) rate = c.r;
+  return rate;
+}
+
+// One month: yearly cost / 12, minus that month's tax, times commission %
+function monthlyComm(p, m) {
+  const monthly = (Number(p.cost) || 0) / 12;
+  const rate = taxFor(p, m);
+  const after = monthly * (1 - rate / 100);
+  return { rate, monthly, after, comm: after * (Number(p.commission_pct) || 0) / 100 };
+}
+
+// Sum of monthly commission from month a to month b (inclusive)
+function sumMonths(p, a, b) {
+  let s = 0;
+  for (let d = monthStart(a); d <= monthStart(b); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) s += monthlyComm(p, d).comm;
+  return s;
+}
+
 function calc(p) {
-  const cost = Number(p.cost) || 0;
-  const after = cost * (1 - (Number(p.tax_rate) || 0) / 100);
-  const comm = after * (Number(p.commission_pct) || 0) / 100;
   const fx = Number(p.fx_rate) || 0;
   const today = new Date();
   const start = p.start_date ? new Date(p.start_date + 'T00:00') : null;
   const end = p.end_date ? new Date(p.end_date + 'T00:00') : null;
-  let done = 0, total = null, status = 'No dates';
+  let done = 0, total = null, status = 'No dates', earned = 0, expected = null;
+  let ref = monthStart(today);
   if (start) {
-    if (start > today) { status = 'Upcoming'; }
-    else if (end && end < today) { status = 'Ended'; done = monthsBetween(start, end); }
-    else { status = 'Running'; done = monthsBetween(start, today); }
-    if (end) total = Math.max(0, monthsBetween(start, end));
+    if (start > today) { status = 'Upcoming'; ref = monthStart(start); }
+    else if (end && end < today) { status = 'Ended'; done = Math.max(0, monthsBetween(start, end)); earned = done ? sumMonths(p, start, end) : 0; ref = monthStart(end); }
+    else {
+      // still running: only months that have already finished count as earned
+      status = 'Running';
+      const lastDone = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+      done = monthStart(start) <= lastDone ? monthsBetween(start, lastDone) : 0;
+      earned = done ? sumMonths(p, start, lastDone) : 0;
+    }
+    if (end) { total = Math.max(0, monthsBetween(start, end)); expected = total > 0 ? sumMonths(p, start, end) : 0; }
   }
+  const cur = monthlyComm(p, ref);
   return {
-    after, comm, fx, hasFx: fx > 0, pkr: comm * fx, done, total, status,
-    earned: comm * done, earnedPkr: comm * done * fx,
-    expected: total == null ? null : comm * total, expectedPkr: total == null ? null : comm * total * fx
+    monthly: cur.monthly, after: cur.after, comm: cur.comm, rate: cur.rate,
+    fx, hasFx: fx > 0, pkr: cur.comm * fx, done, total, status,
+    earned, earnedPkr: earned * fx,
+    expected, expectedPkr: expected == null ? null : expected * fx
   };
 }
 
